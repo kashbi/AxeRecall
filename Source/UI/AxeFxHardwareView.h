@@ -34,11 +34,14 @@ public:
 private:
     enum class LcdPage { Home, Layout };
 
+    enum class KeyIcon { None, Download, Upload };
+
     void drawBrushedRackChassis(juce::Graphics& g);
     void drawLcdScreen(juce::Graphics& g);
     void drawRotaryKnob(juce::Graphics& g, juce::Rectangle<float> bounds, float angleRad, bool isLarge);
     void drawHardwareKey(juce::Graphics& g, juce::Rectangle<float> bounds, const juce::String& topLabel,
-                         const juce::String& capHint, bool pressed, juce::Colour accentCol = {});
+                         bool pressed, bool enabled = true, juce::Colour accentCol = {}, bool lit = false,
+                         KeyIcon icon = KeyIcon::None);
     void drawBottomRightLogoPlate(juce::Graphics& g, juce::Rectangle<float> bounds);
     void stepSceneBy(int delta);
 
@@ -64,6 +67,12 @@ private:
     juce::Rectangle<float> btnDownloadBounds_;
     juce::Rectangle<float> btnUploadBounds_;
     juce::Rectangle<float> btnMenuBounds_;
+
+    // Fractal-style in-LCD Out-of-Sync notice box hitboxes
+    juce::Rectangle<float> syncModalBoxBounds_;
+    juce::Rectangle<float> syncModalActionBounds_;
+    juce::Rectangle<float> syncModalDismissBounds_;
+    juce::String dismissedMismatchPreset_;
 
     float valueWheelAngle_ = 0.0f;
     bool draggingWheel_ = false;

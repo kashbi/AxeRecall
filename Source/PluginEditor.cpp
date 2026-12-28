@@ -53,8 +53,8 @@ AxeRecallAudioProcessorEditor::AxeRecallAudioProcessorEditor(AxeRecallAudioProce
     // View-only 3D graphical signal chain strip
     addAndMakeVisible(signalChainStrip_);
 
-    // 3D Sculpted Download / Upload Hardware Push-Buttons
-    captureBtn_.setButtonText("Download");
+    // 3D Sculpted Sync From / Sync To Device Hardware Push-Buttons
+    captureBtn_.setButtonText("Sync from Device");
     captureBtn_.getProperties().set("style", "downloadCTA");
     captureBtn_.onClick = [this] {
         pushMetadataToProcessor();
@@ -62,7 +62,7 @@ AxeRecallAudioProcessorEditor::AxeRecallAudioProcessorEditor(AxeRecallAudioProce
     };
     addAndMakeVisible(captureBtn_);
 
-    recallBtn_.setButtonText("Upload");
+    recallBtn_.setButtonText("Sync to Device");
     recallBtn_.getProperties().set("style", "uploadCTA");
     recallBtn_.onClick = [this] { processor_.recallToHardware(); };
     addAndMakeVisible(recallBtn_);
@@ -282,9 +282,14 @@ void AxeRecallAudioProcessorEditor::syncUiFromProcessor() {
         signalChainStrip_.setBlocks(preview);
     }
 
-    captureBtn_.setButtonText(live.isCapturingSyx ? "Downloading..." : "Download");
-    recallBtn_.setEnabled(hasSnap && !live.isRestoringSyx);
-    recallBtn_.setButtonText(live.isRestoringSyx ? "Uploading..." : "Upload");
+    const auto syncState = processor_.getSyncState();
+    const bool uploadEnabled = processor_.isUploadActionable();
+
+    captureBtn_.setButtonText(live.isCapturingSyx ? "Syncing..." : "Sync from Device");
+    recallBtn_.setEnabled(uploadEnabled);
+    recallBtn_.setButtonText(live.isRestoringSyx
+                                 ? "Syncing..."
+                                 : (syncState == AxeRecallAudioProcessor::SyncState::Synced ? "Synced" : "Sync to Device"));
 
     if (hardwareView_)
         hardwareView_->syncFromProcessor();
@@ -360,7 +365,10 @@ void AxeRecallAudioProcessorEditor::showOverflowMenu() {
     menu.addItem(3, "Export .syx Preset...", snap.hasEmbeddedSyx());
     menu.addSeparator();
     menu.addItem(4, "Store Edit Buffer to Hardware Slot...");
+    menu.addItem(8, "Recall Original Slot (#" + juce::String(snap.presetSlot).paddedLeft('0', 3) + ")",
+                 snap.hasCapturedPreset());
     menu.addItem(5, "Auto-Recall When DAW Session Opens", true, processor_.getAutoRecallOnLoad());
+    menu.addItem(9, "Always Allow Upload (Manual Mode)", true, processor_.getManualUploadMode());
     menu.addSeparator();
     menu.addItem(6, "Reveal Vault Folder in Finder");
     menu.addSeparator();
@@ -400,10 +408,17 @@ void AxeRecallAudioProcessorEditor::showOverflowMenu() {
                                    });
                            } else if (result == 4) {
                                showStoreToSlotDialog();
+                           } else if (result == 8) {
+                               processor_.recallOriginalSlot();
                            } else if (result == 5) {
                                const bool next = !processor_.getAutoRecallOnLoad();
                                processor_.setAutoRecallOnLoad(next);
                                showToast(next ? "Auto-Recall enabled for this track" : "Auto-Recall disabled");
+                           } else if (result == 9) {
+                               const bool next = !processor_.getManualUploadMode();
+                               processor_.setManualUploadMode(next);
+                               showToast(next ? "Manual Upload mode ON (Upload always enabled)"
+                                              : "Smart Sync mode ON (Upload enabled when out of sync)");
                            } else if (result == 6) {
                                processor_.getVault().getVaultRoot().revealToUser();
                            } else if (result == 7) {
@@ -636,25 +651,37 @@ void AxeRecallAudioProcessorEditor::paint(juce::Graphics& g) {
 
     auto titleArea = lcdOuter.reduced(16.0f, 8.0f).toNearestInt();
 
-    // Left: Signature Axe-Fx III Glowing Preset Number Box
+    // Left: SYX Edit-Buffer badge for captured snapshots, or live slot number in Preview mode
     auto slotBadge = titleArea.removeFromLeft(94).reduced(0, 4).toFloat();
-    g.setColour(juce::Colour(StudioPalette::fractalCyan).withAlpha(0.12f));
-    g.fillRoundedRectangle(slotBadge, 6.0f);
-    g.setColour(juce::Colour(StudioPalette::fractalCyan).withAlpha(0.55f));
-    g.drawRoundedRectangle(slotBadge, 6.0f, 1.1f);
-    g.setFont(ConsoleLookAndFeel::monoFont(26.0f, true));
-    g.setColour(juce::Colour(StudioPalette::fractalCyan));
-    g.drawText(juce::String(displaySlot).paddedLeft('0', 3), slotBadge.toNearestInt(), juce::Justification::centred);
+    if (snap.hasEmbeddedSyx()) {
+        g.setColour(juce::Colour(StudioPalette::fractalGreen).withAlpha(0.12f));
+        g.fillRoundedRectangle(slotBadge, 6.0f);
+        g.setColour(juce::Colour(StudioPalette::fractalGreen).withAlpha(0.55f));
+        g.drawRoundedRectangle(slotBadge, 6.0f, 1.1f);
+        g.setFont(ConsoleLookAndFeel::monoFont(22.0f, true));
+        g.setColour(juce::Colour(StudioPalette::fractalGreen));
+        g.drawText("SYX", slotBadge.toNearestInt(), juce::Justification::centred);
+    } else {
+        g.setColour(juce::Colour(StudioPalette::fractalCyan).withAlpha(0.12f));
+        g.fillRoundedRectangle(slotBadge, 6.0f);
+        g.setColour(juce::Colour(StudioPalette::fractalCyan).withAlpha(0.55f));
+        g.drawRoundedRectangle(slotBadge, 6.0f, 1.1f);
+        g.setFont(ConsoleLookAndFeel::monoFont(26.0f, true));
+        g.setColour(juce::Colour(StudioPalette::fractalCyan));
+        g.drawText(juce::String(displaySlot).paddedLeft('0', 3), slotBadge.toNearestInt(), juce::Justification::centred);
+    }
     titleArea.removeFromLeft(14);
 
-    // Right: Bank + Tempo + .SYX status
+    // Right: Edit Buffer / Bank + Tempo status
     auto rightMeta = titleArea.removeFromRight(210);
     g.setFont(ConsoleLookAndFeel::monoFont(12.5f, true));
     g.setColour(snap.hasEmbeddedSyx() ? juce::Colour(StudioPalette::fractalGreen) : juce::Colour(StudioPalette::textSecondary));
-    g.drawText(snap.hasEmbeddedSyx() ? "SYX LOCKED" : "LIVE PREVIEW",
+    g.drawText(snap.hasEmbeddedSyx() ? "EDIT BUFFER SNAPSHOT" : "LIVE PREVIEW",
                rightMeta.removeFromTop(24), juce::Justification::centredRight);
 
-    juce::String badgeText = fractalBankLabel(displaySlot).toUpperCase() + "  |  " + juce::String(displayBpm) + " BPM";
+    juce::String badgeText = snap.hasEmbeddedSyx()
+        ? ("FROM #" + juce::String(displaySlot).paddedLeft('0', 3) + "  |  " + juce::String(displayBpm) + " BPM")
+        : (fractalBankLabel(displaySlot).toUpperCase() + "  |  " + juce::String(displayBpm) + " BPM");
     g.setFont(ConsoleLookAndFeel::monoFont(11.5f, true));
     g.setColour(juce::Colour(StudioPalette::textSecondary));
     g.drawText(badgeText, rightMeta, juce::Justification::centredRight);
@@ -710,19 +737,21 @@ void AxeRecallAudioProcessorEditor::paint(juce::Graphics& g) {
         g.fillRoundedRectangle(pb.withWidth(pb.getWidth() * live.transferProgress), 2.5f);
     } else if (processor_.hasHardwareMismatch()) {
         ConsoleLookAndFeel::drawGlowingLED(g, static_cast<float>(st.getX() + 6), static_cast<float>(st.getCentreY()),
-                                           3.5f, juce::Colour(StudioPalette::accent), true);
+                                           3.5f, juce::Colour(StudioPalette::fractalCyan), true);
         g.setFont(ConsoleLookAndFeel::uiMediumFont(13.0f));
         g.setColour(juce::Colour(StudioPalette::textSecondary));
-        g.drawFittedText("Hardware on #" + juce::String(live.presetSlot).paddedLeft('0', 3)
-                             + " " + live.presetName + "  —  Upload to sync",
+        g.drawFittedText("Out of sync with device (" + live.presetName + ")",
                          st.withTrimmedLeft(18), juce::Justification::centredLeft, 1);
     } else if (hasSnap) {
         ConsoleLookAndFeel::drawGlowingLED(g, static_cast<float>(st.getX() + 6), static_cast<float>(st.getCentreY()),
                                            3.5f, juce::Colour(StudioPalette::teal), true);
         g.setFont(ConsoleLookAndFeel::uiMediumFont(13.0f));
         g.setColour(juce::Colour(StudioPalette::textSecondary));
-        g.drawFittedText(processor_.getAutoRecallOnLoad() ? "In sync  |  Auto-Recall ON" : "In sync with hardware",
-                         st.withTrimmedLeft(18), juce::Justification::centredLeft, 1);
+        const juce::String syncText = snap.hasEmbeddedSyx()
+            ? ("Loaded in Edit Buffer (slot #" + juce::String(live.presetSlot).paddedLeft('0', 3) + ")"
+               + (processor_.getAutoRecallOnLoad() ? "  |  Auto-Recall ON" : ""))
+            : (processor_.getAutoRecallOnLoad() ? "In sync  |  Auto-Recall ON" : "In sync with hardware");
+        g.drawFittedText(syncText, st.withTrimmedLeft(18), juce::Justification::centredLeft, 1);
     }
 
     // 6. Collapsible Session Rig Drawer Bar (and Body when Expanded)
@@ -888,9 +917,9 @@ void AxeRecallAudioProcessorEditor::resized() {
 
     // Action Row at bottom of Main Body (46px)
     auto actionRow = body.removeFromBottom(46);
-    captureBtn_.setBounds(actionRow.removeFromLeft(168));
+    captureBtn_.setBounds(actionRow.removeFromLeft(196));
     actionRow.removeFromLeft(12);
-    recallBtn_.setBounds(actionRow.removeFromLeft(168));
+    recallBtn_.setBounds(actionRow.removeFromLeft(196));
     actionRow.removeFromLeft(18);
     actionStatusBounds_ = actionRow;
 

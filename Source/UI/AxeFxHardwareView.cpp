@@ -148,21 +148,41 @@ void AxeFxHardwareView::drawLcdScreen(juce::Graphics& g) {
     drawLcdTab(lcdLayoutTabBounds_, "Layout", activePage_ == LcdPage::Layout);
     drawLcdTab(lcdVaultTabBounds_, "Vault", false);
 
-    // --- PRESET TITLE LINE (Iconic Axe-Fx III Bright Yellow `0407: MF Cameron`) ---
+    // --- PRESET TITLE LINE ---
+    // Captured .syx snapshots are self-contained (not tied to a hardware slot number);
+    // only show the slot prefix in Live Preview or slot-linked mode.
     auto titleBar = juce::Rectangle<float>(lcdBounds_.getX() + 10.0f, topBar.getBottom() + 4.0f,
                                            lcdBounds_.getWidth() - 20.0f, 28.0f);
-    const juce::String slotTitle = juce::String(displaySlot).paddedLeft('0', 4) + ":  "
-                                   + (displayName.isNotEmpty() ? displayName : "No Preset Captured");
-    g.setFont(ConsoleLookAndFeel::uiFont(19.5f, true));
-    g.setColour(juce::Colour(0xFFF4EC4C)); // Signature Axe-Fx III LCD Yellow!
-    g.drawFittedText(slotTitle, titleBar.withTrimmedRight(130.0f).toNearestInt(),
-                     juce::Justification::centredLeft, 1);
+    const auto cleanName = displayName.isNotEmpty() ? displayName : "No Preset Captured";
+    auto titleTextRect = titleBar.withTrimmedRight(146.0f);
 
-    // Right side of preset title: BPM + .SYX status
-    g.setFont(ConsoleLookAndFeel::monoFont(11.0f, true));
+    if (snap.hasEmbeddedSyx()) {
+        auto syxPill = titleTextRect.removeFromLeft(44.0f).reduced(0.0f, 4.0f);
+        g.setColour(juce::Colour(0xFF1A3A2B));
+        g.fillRoundedRectangle(syxPill, 3.5f);
+        g.setColour(juce::Colour(0xFF39E68B));
+        g.drawRoundedRectangle(syxPill, 3.5f, 1.0f);
+        g.setFont(ConsoleLookAndFeel::monoFont(10.5f, true));
+        g.drawText("SYX", syxPill.toNearestInt(), juce::Justification::centred);
+        titleTextRect.removeFromLeft(8.0f);
+
+        g.setFont(ConsoleLookAndFeel::uiFont(19.5f, true));
+        g.setColour(juce::Colour(0xFFF4EC4C)); // Signature Axe-Fx III LCD Yellow!
+        g.drawFittedText(cleanName, titleTextRect.toNearestInt(), juce::Justification::centredLeft, 1);
+    } else {
+        const juce::String slotTitle = juce::String(displaySlot).paddedLeft('0', 4) + ":  " + cleanName;
+        g.setFont(ConsoleLookAndFeel::uiFont(19.5f, true));
+        g.setColour(juce::Colour(0xFFF4EC4C));
+        g.drawFittedText(slotTitle, titleTextRect.toNearestInt(), juce::Justification::centredLeft, 1);
+    }
+
+    // Right side of preset title: Edit Buffer / BPM status
+    g.setFont(ConsoleLookAndFeel::monoFont(10.5f, true));
     g.setColour(snap.hasEmbeddedSyx() ? juce::Colour(0xFF39E68B) : juce::Colour(0xFF8CA0B8));
-    g.drawText((snap.hasEmbeddedSyx() ? "SYX  |  " : "") + juce::String(bpm) + " BPM",
-               titleBar.removeFromRight(128.0f).toNearestInt(), juce::Justification::centredRight);
+    const juce::String rightTag = snap.hasEmbeddedSyx()
+        ? ("EDIT BUF  |  " + juce::String(bpm) + " BPM")
+        : (juce::String(bpm) + " BPM");
+    g.drawText(rightTag, titleBar.removeFromRight(144.0f).toNearestInt(), juce::Justification::centredRight);
 
     // --- MAIN LCD BODY: HOME (8-SCENE LIST) OR LAYOUT (SIGNAL CHAIN) ---
     if (activePage_ == LcdPage::Home) {
@@ -207,30 +227,88 @@ void AxeFxHardwareView::drawLcdScreen(juce::Graphics& g) {
         g.setColour(juce::Colour(0xFFF4EC4C));
         g.drawFittedText(toastMessage_, promptRect.toNearestInt(), juce::Justification::centredLeft, 1);
     } else if (processor_.hasHardwareMismatch()) {
-        g.setColour(juce::Colour(0xFFF29B38));
-        g.drawFittedText("Hardware on #" + juce::String(live.presetSlot).paddedLeft('0', 3)
-                             + " " + live.presetName + "  -  Press UPLOAD to sync",
+        g.setColour(juce::Colour(StudioPalette::fractalCyan));
+        g.drawFittedText("Out of sync with device (" + live.presetName + ")",
                          promptRect.toNearestInt(), juce::Justification::centredLeft, 1);
     } else {
         g.setColour(juce::Colour(0xFF3BD8F5));
         const juce::String hint = activePage_ == LcdPage::Home
-            ? "VALUE Wheel: Scene   |   Knobs A-E: Quick Actions"
+            ? (snap.hasEmbeddedSyx()
+                   ? ("Edit Buffer ready (from #" + juce::String(snap.presetSlot).paddedLeft('0', 3) + ")   |   VALUE: Scene")
+                   : "VALUE Wheel: Scene   |   Knobs A-E: Quick Actions")
             : "Signal Chain View   |   Click Home for Scenes";
         g.drawFittedText(hint, promptRect.toNearestInt(), juce::Justification::centredLeft, 1);
     }
 
-    // 5 Authentic Rounded-Outline Bottom Soft-Key Boxes
-    static constexpr const char* kSoftKeys[5] = { "DOWNLOAD", "UPLOAD", "LAYOUT", "RIG INFO", "VAULT" };
+    // 5 Authentic Rounded-Outline Bottom Soft-Key Boxes (sync-aware!)
+    const auto syncState = processor_.getSyncState();
+    const bool uploadEnabled = processor_.isUploadActionable();
+    const juce::String softKeyLabels[5] = {
+        "FROM DEV",
+        syncState == AxeRecallAudioProcessor::SyncState::Synced ? "SYNCED" : "TO DEV",
+        "LAYOUT",
+        "RIG INFO",
+        "VAULT"
+    };
     for (int i = 0; i < 5; ++i) {
         const auto sk = softKeyBounds_[static_cast<size_t>(i)];
-        const bool highlight = (i == 2 && activePage_ == LcdPage::Layout);
-        g.setColour(highlight ? juce::Colour(0xFF1589FF) : juce::Colour(0xFF1B202A));
+        const bool isUploadKey = (i == 1);
+        const bool disabled = isUploadKey && !uploadEnabled;
+        const bool highlight = (i == 2 && activePage_ == LcdPage::Layout) ||
+                               (isUploadKey && syncState == AxeRecallAudioProcessor::SyncState::OutOfSync);
+
+        g.setColour(highlight ? juce::Colour(0xFF1589FF)
+                              : (disabled ? juce::Colour(0xFF141820) : juce::Colour(0xFF1B202A)));
         g.fillRoundedRectangle(sk, 4.0f);
-        g.setColour(highlight ? juce::Colour(0xFF82C4FF) : juce::Colour(0xFF8FA2BC));
+        g.setColour(highlight ? juce::Colour(0xFF82C4FF)
+                              : (disabled ? juce::Colour(0xFF3E4A5C) : juce::Colour(0xFF8FA2BC)));
         g.drawRoundedRectangle(sk, 4.0f, 1.1f);
         g.setFont(ConsoleLookAndFeel::uiFont(10.5f, true));
-        g.setColour(juce::Colours::white);
-        g.drawFittedText(kSoftKeys[i], sk.toNearestInt(), juce::Justification::centred, 1);
+        g.setColour(disabled ? juce::Colour(0xFF5D6B7E) : juce::Colours::white);
+        g.drawFittedText(softKeyLabels[i], sk.toNearestInt(), juce::Justification::centred, 1);
+    }
+
+    // --- AUTHENTIC FRACTAL IN-LCD OUT-OF-SYNC INFO OVERLAY ---
+    // Centered dark-glass box with crisp Fractal Cyan border (calm info notice, not an error!)
+    const bool showOutOfSyncModal = (activePage_ == LcdPage::Home)
+                                    && (syncState == AxeRecallAudioProcessor::SyncState::OutOfSync)
+                                    && (dismissedMismatchPreset_ != live.presetName);
+    if (showOutOfSyncModal) {
+        auto box = syncModalBoxBounds_;
+        // Subtle dim behind modal inside LCD
+        g.setColour(juce::Colour(0x660A0D14));
+        g.fillRect(lcdBounds_.withTrimmedTop(56.0f).withTrimmedBottom(46.0f));
+
+        // Fractal-style crisp dark alert box with iconic Fractal orange border (matching hardware alert!)
+        g.setColour(juce::Colour(0xF0141923));
+        g.fillRect(box);
+        g.setColour(juce::Colour(0xFFE87A24));
+        g.drawRect(box, 2.0f);
+
+        auto inner = box.reduced(14.0f, 10.0f);
+        g.setFont(ConsoleLookAndFeel::uiFont(13.5f, true));
+        g.setColour(juce::Colour(0xFFF59338));
+        g.drawFittedText("DEVICE OUT OF SYNC!", inner.removeFromTop(20.0f).toNearestInt(),
+                         juce::Justification::centred, 1);
+
+        g.setFont(ConsoleLookAndFeel::uiFont(12.0f, true));
+        g.setColour(juce::Colour(0xFFE6EEF8));
+        g.drawFittedText("Device: " + live.presetName, inner.removeFromTop(20.0f).toNearestInt(),
+                         juce::Justification::centred, 1);
+
+        // Two clean inline Fractal-style modal actions
+        g.setColour(juce::Colour(0xFFE87A24));
+        g.fillRoundedRectangle(syncModalActionBounds_, 3.5f);
+        g.setFont(ConsoleLookAndFeel::uiFont(11.0f, true));
+        g.setColour(juce::Colour(0xFF10131A));
+        g.drawFittedText("SYNC TO DEVICE", syncModalActionBounds_.toNearestInt(), juce::Justification::centred, 1);
+
+        g.setColour(juce::Colour(0xFF232B38));
+        g.fillRoundedRectangle(syncModalDismissBounds_, 3.5f);
+        g.setColour(juce::Colour(0xFF6B7C94));
+        g.drawRoundedRectangle(syncModalDismissBounds_, 3.5f, 1.0f);
+        g.setColour(juce::Colour(0xFFC2D0E2));
+        g.drawFittedText("EXIT = CANCEL", syncModalDismissBounds_.toNearestInt(), juce::Justification::centred, 1);
     }
 
     // Subtle diagonal glass reflection across LCD
@@ -282,38 +360,48 @@ void AxeFxHardwareView::drawRotaryKnob(juce::Graphics& g, juce::Rectangle<float>
 }
 
 void AxeFxHardwareView::drawHardwareKey(juce::Graphics& g, juce::Rectangle<float> b,
-                                        const juce::String& topLabel, const juce::String& capHint,
-                                        bool pressed, juce::Colour accentCol) {
-    // Silkscreen white label above physical key (exact Axe-Fx III style!)
-    g.setFont(ConsoleLookAndFeel::uiFont(11.0f, true));
-    g.setColour(juce::Colour(0xFFE6ECF5));
-    g.drawText(topLabel, b.translated(0.0f, -18.0f).withHeight(15.0f).toNearestInt(),
-               juce::Justification::centred);
+                                        const juce::String& topLabel, bool pressed, bool enabled,
+                                        juce::Colour accentCol, bool lit, KeyIcon icon) {
+    // Silkscreen label above physical key (dimmed cleanly when disabled)
+    if (topLabel.isNotEmpty()) {
+        g.setFont(ConsoleLookAndFeel::uiFont(10.5f, true));
+        g.setColour(enabled ? juce::Colour(0xFFE6ECF5) : juce::Colour(0xFF636B78));
+        g.drawText(topLabel, b.translated(0.0f, -18.0f).withHeight(15.0f).toNearestInt(),
+                   juce::Justification::centred);
+    }
 
     // Recessed key socket
     g.setColour(juce::Colour(0xFF0A0B0E));
     g.fillRoundedRectangle(b.expanded(2.0f), 5.0f);
 
-    // 3D rubberized matte-black hardware keycap
+    // Clean 3D matte-black rubberized hardware keycap
     auto cap = b;
-    if (pressed) cap.translate(0.0f, 1.5f);
-    if (!pressed) {
+    if (pressed && enabled) cap.translate(0.0f, 1.5f);
+    if (!pressed && enabled) {
         g.setColour(juce::Colour(0xAA000000));
         g.fillRoundedRectangle(cap.translated(0.0f, 2.0f), 4.0f);
     }
 
-    juce::ColourGradient grad(juce::Colour(pressed ? 0xFF23262C : 0xFF343840), 0.0f, cap.getY(),
-                              juce::Colour(0xFF1C1E23), 0.0f, cap.getBottom(), false);
+    const juce::Colour topC = enabled ? juce::Colour(pressed ? 0xFF23262C : 0xFF343840) : juce::Colour(0xFF202227);
+    const juce::Colour botC = enabled ? juce::Colour(0xFF1C1E23) : juce::Colour(0xFF17191D);
+    juce::ColourGradient grad(topC, 0.0f, cap.getY(), botC, 0.0f, cap.getBottom(), false);
     g.setGradientFill(grad);
     g.fillRoundedRectangle(cap, 4.0f);
 
-    g.setColour(accentCol.isTransparent() ? juce::Colours::white.withAlpha(0.16f) : accentCol.withAlpha(0.75f));
+    g.setColour((lit && !accentCol.isTransparent()) ? accentCol.withAlpha(0.80f)
+                                                    : juce::Colours::white.withAlpha(enabled ? 0.16f : 0.07f));
     g.drawRoundedRectangle(cap.reduced(0.5f), 4.0f, 1.1f);
 
-    if (capHint.isNotEmpty()) {
-        g.setFont(ConsoleLookAndFeel::uiFont(9.5f, true));
-        g.setColour(accentCol.isTransparent() ? juce::Colour(0xFFB8C2D2) : accentCol.brighter(0.2f));
-        g.drawFittedText(capHint, cap.toNearestInt(), juce::Justification::centred, 1);
+    // Crisp centered Download / Upload icon on the keycap (zero redundant text!)
+    if (icon != KeyIcon::None) {
+        const auto iconCol = !enabled
+            ? juce::Colour(0xFF4D5564)
+            : (lit && !accentCol.isTransparent() ? accentCol.brighter(0.2f) : juce::Colour(0xFFD6DFEB));
+        auto iconBox = cap.withSizeKeepingCentre(18.0f, 18.0f);
+        if (icon == KeyIcon::Download)
+            ConsoleLookAndFeel::drawDownloadIcon(g, iconBox, iconCol);
+        else
+            ConsoleLookAndFeel::drawUploadIcon(g, iconBox, iconCol);
     }
 }
 
@@ -353,9 +441,13 @@ void AxeFxHardwareView::paint(juce::Graphics& g) {
         drawRotaryKnob(g, kb, 0.0f, false);
     }
 
-    // Right-Side Hardware Controls (HOME, SKIN, Big VALUE Wheel, DOWNLOAD, UPLOAD, MENU)
-    drawHardwareKey(g, btnHomeBounds_, "HOME", "", pressedKeyId_ == 1);
-    drawHardwareKey(g, btnSkinBounds_, "SKIN", "STUDIO", pressedKeyId_ == 2, juce::Colour(StudioPalette::fractalCyan));
+    // Right-Side Hardware Controls (Clean silkscreen labels + smart sync-aware LEDs!)
+    const auto syncState = processor_.getSyncState();
+    const bool uploadEnabled = processor_.isUploadActionable();
+
+    drawHardwareKey(g, btnHomeBounds_, "HOME", pressedKeyId_ == 1);
+    drawHardwareKey(g, btnSkinBounds_, "SKIN", pressedKeyId_ == 2);
+    drawHardwareKey(g, btnMenuBounds_, "MENU", pressedKeyId_ == 5);
 
     g.setFont(ConsoleLookAndFeel::uiFont(12.0f, true));
     g.setColour(juce::Colour(0xFFE6ECF5));
@@ -363,9 +455,18 @@ void AxeFxHardwareView::paint(juce::Graphics& g) {
                juce::Justification::centred);
     drawRotaryKnob(g, valueWheelBounds_, valueWheelAngle_, true);
 
-    drawHardwareKey(g, btnDownloadBounds_, "DOWNLOAD", "GET", pressedKeyId_ == 3, juce::Colour(StudioPalette::accent));
-    drawHardwareKey(g, btnUploadBounds_, "UPLOAD", "SEND", pressedKeyId_ == 4, juce::Colour(StudioPalette::fractalCyan));
-    drawHardwareKey(g, btnMenuBounds_, "MENU", "...", pressedKeyId_ == 5);
+    const bool isUnlocked = (syncState == AxeRecallAudioProcessor::SyncState::Unlocked);
+    const bool isSynced   = (syncState == AxeRecallAudioProcessor::SyncState::Synced);
+    const bool isOutSync  = (syncState == AxeRecallAudioProcessor::SyncState::OutOfSync);
+
+    drawHardwareKey(g, btnDownloadBounds_, "FROM DEVICE",
+                    pressedKeyId_ == 3, true,
+                    juce::Colour(StudioPalette::accent), isUnlocked, KeyIcon::Download);
+
+    drawHardwareKey(g, btnUploadBounds_, isSynced ? "SYNCED" : "TO DEVICE",
+                    pressedKeyId_ == 4, uploadEnabled,
+                    isSynced ? juce::Colour(StudioPalette::fractalGreen) : juce::Colour(0xFFE87A24),
+                    isOutSync || isSynced, KeyIcon::Upload);
 
     auto logoPlate = juce::Rectangle<float>(btnDownloadBounds_.getX() - 4.0f,
                                             knobBounds_[0].getY() + 6.0f,
@@ -405,6 +506,17 @@ void AxeFxHardwareView::resized() {
     layoutChainStrip_.setBounds(juce::Rectangle<float>(
         lcdBounds_.getX() + 8.0f, listTop + 10.0f,
         lcdBounds_.getWidth() - 16.0f, (listBot - listTop) - 20.0f).toNearestInt());
+
+    // Fractal-style centered Out-of-Sync info modal inside LCD
+    const float modalW = juce::jmin(310.0f, lcdBounds_.getWidth() - 48.0f);
+    const float modalH = 104.0f;
+    syncModalBoxBounds_ = juce::Rectangle<float>(
+        lcdBounds_.getCentreX() - modalW * 0.5f,
+        (listTop + listBot) * 0.5f - modalH * 0.5f,
+        modalW, modalH);
+    const float btnY = syncModalBoxBounds_.getBottom() - 34.0f;
+    syncModalActionBounds_  = { syncModalBoxBounds_.getX() + 18.0f, btnY, 152.0f, 24.0f };
+    syncModalDismissBounds_ = { syncModalBoxBounds_.getRight() - 104.0f, btnY, 86.0f, 24.0f };
 
     // 5 Soft-Key Boxes & 5 Physical A..E Knobs aligned 1:1
     const float skGap = 6.0f;
@@ -463,6 +575,19 @@ void AxeFxHardwareView::mouseDown(const juce::MouseEvent& e) {
     }
 
     if (activePage_ == LcdPage::Home) {
+        const auto live = processor_.getMidiEngine().getLiveState();
+        const bool modalVisible = (processor_.getSyncState() == AxeRecallAudioProcessor::SyncState::OutOfSync)
+                                  && (dismissedMismatchPreset_ != live.presetName);
+        if (modalVisible && syncModalBoxBounds_.contains(pt)) {
+            if (syncModalActionBounds_.contains(pt) && onUpload) {
+                onUpload();
+            } else if (syncModalDismissBounds_.contains(pt)) {
+                dismissedMismatchPreset_ = live.presetName;
+                repaint();
+            }
+            return;
+        }
+
         for (int i = 0; i < 8; ++i) {
             if (sceneRowBounds_[static_cast<size_t>(i)].contains(pt)) {
                 processor_.selectSceneOnTrackAndHardware(i);
@@ -477,7 +602,7 @@ void AxeFxHardwareView::mouseDown(const juce::MouseEvent& e) {
         if (softKeyBounds_[static_cast<size_t>(i)].contains(pt) ||
             knobBounds_[static_cast<size_t>(i)].contains(pt)) {
             if (i == 0 && onDownload) onDownload();
-            else if (i == 1 && onUpload) onUpload();
+            else if (i == 1 && processor_.isUploadActionable() && onUpload) onUpload();
             else if (i == 2) {
                 activePage_ = (activePage_ == LcdPage::Home) ? LcdPage::Layout : LcdPage::Home;
                 syncFromProcessor();
@@ -504,7 +629,7 @@ void AxeFxHardwareView::mouseDown(const juce::MouseEvent& e) {
     } else if (btnDownloadBounds_.contains(pt)) {
         pressedKeyId_ = 3;
         if (onDownload) onDownload();
-    } else if (btnUploadBounds_.contains(pt)) {
+    } else if (btnUploadBounds_.contains(pt) && processor_.isUploadActionable()) {
         pressedKeyId_ = 4;
         if (onUpload) onUpload();
     } else if (btnMenuBounds_.contains(pt)) {

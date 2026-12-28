@@ -65,10 +65,15 @@ public:
         content.removeFromRight(265.0f);
 
         auto topLine = content.removeFromTop(22.0f);
-        g.setFont(ConsoleLookAndFeel::monoFont(13.0f, true));
-        g.setColour(juce::Colour(StudioPalette::accent));
-        g.drawText("#" + juce::String(s.presetSlot).paddedLeft('0', 3),
-                   topLine.removeFromLeft(48.0f).toNearestInt(), juce::Justification::centredLeft);
+        g.setFont(ConsoleLookAndFeel::monoFont(12.0f, true));
+        if (s.hasEmbeddedSyx()) {
+            g.setColour(juce::Colour(StudioPalette::fractalGreen));
+            g.drawText("SYX", topLine.removeFromLeft(44.0f).toNearestInt(), juce::Justification::centredLeft);
+        } else {
+            g.setColour(juce::Colour(StudioPalette::accent));
+            g.drawText("#" + juce::String(s.presetSlot).paddedLeft('0', 3),
+                       topLine.removeFromLeft(44.0f).toNearestInt(), juce::Justification::centredLeft);
+        }
 
         g.setFont(ConsoleLookAndFeel::uiFont(15.0f, true));
         g.setColour(juce::Colour(StudioPalette::textPrimary));
@@ -76,13 +81,13 @@ public:
         g.drawFittedText(title, topLine.removeFromLeft(240.0f).toNearestInt(), juce::Justification::centredLeft, 1);
 
         juce::String tags = fractalModelName(s.hardwareModel) + "  |  S" + juce::String(s.activeScene + 1)
-                            + (s.hasEmbeddedSyx() ? "  |  .SYX" : "");
+                            + "  |  Orig #" + juce::String(s.presetSlot).paddedLeft('0', 3);
         g.setFont(ConsoleLookAndFeel::uiMediumFont(11.5f));
-        g.setColour(juce::Colour(s.hasEmbeddedSyx() ? StudioPalette::teal : StudioPalette::textMuted));
+        g.setColour(juce::Colour(StudioPalette::textMuted));
         g.drawFittedText(tags, topLine.toNearestInt(), juce::Justification::centredLeft, 1);
 
         auto botLine = content;
-        botLine.removeFromLeft(48.0f);
+        botLine.removeFromLeft(44.0f);
         juce::String meta = s.projectName + "  /  " + s.trackName + "  /  " + s.guitarName;
         if (s.pickupPosition.isNotEmpty()) meta += " (" + s.pickupPosition + ")";
         if (s.tuning.isNotEmpty()) meta += "  |  " + s.tuning;

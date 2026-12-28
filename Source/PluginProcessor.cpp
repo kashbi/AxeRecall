@@ -138,6 +138,14 @@ void AxeRecallAudioProcessor::setAutoRecallOnLoad(bool enabled) {
     notifySnapshotChanged();
 }
 
+void AxeRecallAudioProcessor::setManualUploadMode(bool enabled) {
+    {
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        manualUploadMode_ = enabled;
+    }
+    notifySnapshotChanged();
+}
+
 juce::String AxeRecallAudioProcessor::getDawTrackName() const {
     std::lock_guard<std::mutex> lock(stateMutex_);
     return dawTrackName_;
@@ -256,10 +264,14 @@ void AxeRecallAudioProcessor::recallToHardware() {
         midiEngine_.restoreSyxToEditBuffer(snap.syxData, snap.activeScene, snap.tempoBpm,
                                            [this, snap](bool ok, const juce::String& msg) {
                                                if (!ok) {
-                                                   // Fallback to slot recall if .syx restore fails
                                                    midiEngine_.recallPresetSlot(snap.presetSlot, snap.activeScene, snap.tempoBpm);
+                                                   emitToast(msg);
+                                               } else {
+                                                   const auto live = midiEngine_.getLiveState();
+                                                   emitToast("Loaded into Edit Buffer (slot #"
+                                                             + juce::String(live.presetSlot).paddedLeft('0', 3)
+                                                             + " untouched)");
                                                }
-                                               emitToast(msg);
                                                notifySnapshotChanged();
                                            });
     } else {
@@ -267,6 +279,17 @@ void AxeRecallAudioProcessor::recallToHardware() {
         emitToast("Recalled #" + juce::String(snap.presetSlot).paddedLeft('0', 3)
                   + " " + snap.presetName + " | S" + juce::String(snap.activeScene + 1));
     }
+}
+
+void AxeRecallAudioProcessor::recallOriginalSlot() {
+    axerecall::PresetSnapshot snap = getTrackSnapshot();
+    if (!snap.hasCapturedPreset()) {
+        emitToast("No preset captured on this track yet");
+        return;
+    }
+    midiEngine_.recallPresetSlot(snap.presetSlot, snap.activeScene, snap.tempoBpm);
+    emitToast("Switched hardware to original slot #" + juce::String(snap.presetSlot).paddedLeft('0', 3)
+              + " (" + snap.presetName + ")");
 }
 
 void AxeRecallAudioProcessor::loadSnapshotFromVault(const axerecall::PresetSnapshot& snapshot, bool alsoRecallToHardware) {
@@ -345,12 +368,26 @@ void AxeRecallAudioProcessor::selectSceneOnTrackAndHardware(int sceneIndex) {
     notifySnapshotChanged();
 }
 
-bool AxeRecallAudioProcessor::hasHardwareMismatch() const {
+AxeRecallAudioProcessor::SyncState AxeRecallAudioProcessor::getSyncState() const {
     const auto snap = getTrackSnapshot();
-    if (!snap.hasCapturedPreset()) return false;
+    if (!snap.hasCapturedPreset())
+        return SyncState::Unlocked;
     const auto live = midiEngine_.getLiveState();
-    return (live.presetSlot != snap.presetSlot) ||
-           (!live.presetName.equalsIgnoreCase(snap.presetName));
+    const bool matches = snap.hasEmbeddedSyx()
+        ? live.presetName.equalsIgnoreCase(snap.presetName)
+        : (live.presetSlot == snap.presetSlot && live.presetName.equalsIgnoreCase(snap.presetName));
+    return matches ? SyncState::Synced : SyncState::OutOfSync;
+}
+
+bool AxeRecallAudioProcessor::hasHardwareMismatch() const {
+    return getSyncState() == SyncState::OutOfSync;
+}
+
+bool AxeRecallAudioProcessor::isUploadActionable() const {
+    const auto st = getSyncState();
+    if (st == SyncState::Unlocked) return false;
+    if (midiEngine_.getLiveState().isRestoringSyx) return false;
+    return st == SyncState::OutOfSync || manualUploadMode_;
 }
 
 void AxeRecallAudioProcessor::notifySnapshotChanged() {

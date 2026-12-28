@@ -51,6 +51,9 @@ public:
     bool getAutoRecallOnLoad() const { return autoRecallOnLoad_; }
     void setAutoRecallOnLoad(bool enabled);
 
+    bool getManualUploadMode() const { return manualUploadMode_; }
+    void setManualUploadMode(bool enabled);
+
     juce::String getDawTrackName() const;
     juce::Colour getDawTrackColour() const;
     float getInputLevelDb() const { return inputPeakDb_.load(std::memory_order_relaxed); }
@@ -59,14 +62,18 @@ public:
     void refreshDawContext(bool forceOverwrite);
     void captureFromHardware(bool alsoSaveToVault = true);
     void recallToHardware();
+    void recallOriginalSlot();
     void loadSnapshotFromVault(const axerecall::PresetSnapshot& snapshot, bool alsoRecallToHardware);
     bool importSyxFile(const juce::File& file);
     bool exportSyxFile(const juce::File& file) const;
     void saveCurrentSnapshotToVault();
     void selectSceneOnTrackAndHardware(int sceneIndex);
 
-    // Hardware mismatch detection (returns true if live hardware differs from track snapshot)
+    // Hardware sync state machine
+    enum class SyncState { Unlocked, Synced, OutOfSync };
+    SyncState getSyncState() const;
     bool hasHardwareMismatch() const;
+    bool isUploadActionable() const;
 
     std::function<void()> onSnapshotChanged;
     std::function<void(const juce::String&)> onToastMessage;
@@ -84,6 +91,7 @@ private:
     juce::Colour dawTrackColour_ = juce::Colour(0xFFE8A838);
     bool userEditedTrackName_ = false;
     bool autoRecallOnLoad_ = false;
+    bool manualUploadMode_ = false;
 
     std::atomic<float> inputPeakDb_ { -60.0f };
 
