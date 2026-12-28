@@ -35,3 +35,11 @@ Build a Universal Binary (`arm64` + `x86_64`) macOS `.pkg` installer:
 ## Contact
 
 Questions or feedback: [kashbi@gmail.com](mailto:kashbi@gmail.com)
+
+## Disclaimers
+
+- **Non-Affiliation & Trademarks**: **AxeRecall** is an independent third-party project and is **not affiliated with, endorsed by, sponsored by, or officially supported by Fractal Audio Systems**. *Fractal Audio*, *Axe-Fx III*, *FM9*, *FM3*, *Axe-Edit*, and *Fractal-Bot* are trademarks of Fractal Audio Systems. *VST* and *VST3* are trademarks of Steinberg Media Technologies GmbH. *Audio Units (AU)*, *macOS*, and *Logic Pro* are trademarks of Apple Inc. All other DAW, software, and instrument names belong to their respective owners.
+- **Hardware Safety & Backups**: This software communicates with hardware over MIDI SysEx and is provided **"as is"**, without warranty of any kind. Always keep a full backup of your Fractal device using **Fractal-Bot** before using third-party SysEx tools—especially before using *Store Edit Buffer to Hardware Slot*. To avoid MIDI SysEx collisions, avoid running *Axe-Edit / FM9-Edit / FM3-Edit* simultaneously while transferring presets.
+- **Unsigned Releases**: Pre-built macOS `.pkg` and Windows `.zip` binaries are currently unsigned. On first install or launch, macOS Gatekeeper or Windows SmartScreen may display an "unverified developer" notice.
+- **Third-Party Frameworks**: Built with the [JUCE](https://juce.com) framework; redistribution of source or binaries is subject to JUCE's licensing terms (AGPLv3 / GPLv3 unless licensed commercially).
+
