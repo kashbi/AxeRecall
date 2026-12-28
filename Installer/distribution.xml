@@ -28,7 +28,7 @@
         <pkg-ref id="com.axecontrol.axerecall.standalone"/>
     </choice>
 
-    <pkg-ref id="com.axecontrol.axerecall.au" version="1.0.0" onConclusion="none">AxeRecall-AU.pkg</pkg-ref>
-    <pkg-ref id="com.axecontrol.axerecall.vst3" version="1.0.0" onConclusion="none">AxeRecall-VST3.pkg</pkg-ref>
-    <pkg-ref id="com.axecontrol.axerecall.standalone" version="1.0.0" onConclusion="none">AxeRecall-Standalone.pkg</pkg-ref>
+    <pkg-ref id="com.axecontrol.axerecall.au" version="1.0.2" onConclusion="none">AxeRecall-AU.pkg</pkg-ref>
+    <pkg-ref id="com.axecontrol.axerecall.vst3" version="1.0.2" onConclusion="none">AxeRecall-VST3.pkg</pkg-ref>
+    <pkg-ref id="com.axecontrol.axerecall.standalone" version="1.0.2" onConclusion="none">AxeRecall-Standalone.pkg</pkg-ref>
 </installer-gui-script>
