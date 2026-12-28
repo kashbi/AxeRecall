@@ -18,6 +18,18 @@ Built on the **AxeControl** Fractal SysEx foundation, **AxeRecall** is a zero-la
 
 <img width="896" height="475" alt="image" src="https://github.com/user-attachments/assets/4f84db68-9f25-488b-af91-c4b6f75a0725" />
 
+## Installing on macOS (Unsigned Release)
+
+Because the pre-built macOS `.pkg` is currently unsigned (no paid Apple Developer ID yet), macOS Gatekeeper may block it on first open:
+
+1. **Open the `.pkg` installer**: **Control-click (Right-click)** `AxeRecall-x.x.x-macOS-Universal.pkg` → choose **Open** → click **Open** in the dialog. *(On macOS Sequoia 15+, if macOS still blocks it, go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.)*
+2. **If your DAW skips or quarantines the plugin**, clear the macOS quarantine flag in Terminal and restart your DAW:
+   ```bash
+   sudo xattr -cr /Library/Audio/Plug-Ins/Components/AxeRecall.component \
+                  /Library/Audio/Plug-Ins/VST3/AxeRecall.vst3 \
+                  /Applications/AxeRecall.app
+   ```
+
 ## Build & Install (macOS)
 
 ```bash
