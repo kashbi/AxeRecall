@@ -16,6 +16,8 @@ Built on the **AxeControl** Fractal SysEx foundation, **AxeRecall** is a zero-la
 - **Fractal Hardware Console UX**:
   - Recessed Axe-Fx III style LCD preset bay, 3D graphical signal-chain preview with Axe-Edit `A B C D` channel badges, 8-scene pads, collapsible Session Rig drawer, `.syx` drag-and-drop import, and a real-time track audio peak meter.
 
+<img width="896" height="475" alt="image" src="https://github.com/user-attachments/assets/4f84db68-9f25-488b-af91-c4b6f75a0725" />
+
 ## Build & Install (macOS)
 
 ```bash
