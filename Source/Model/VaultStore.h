@@ -35,6 +35,9 @@ public:
     juce::StringArray getAllGuitarNames() const;
     void addCustomGuitar(const juce::String& guitarName);
 
+    juce::String getUiSkin() const;
+    void setUiSkin(const juce::String& skin);
+
 private:
     juce::File getSettingsFile() const;
     juce::var loadSettings() const;

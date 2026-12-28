@@ -13,7 +13,6 @@ AxeRecallAudioProcessorEditor::AxeRecallAudioProcessorEditor(AxeRecallAudioProce
     setLookAndFeel(&lnf_);
     setResizable(true, true);
     setResizeLimits(800, 450, 1280, 760);
-    setSize(900, kCollapsedHeight);
 
     // Header Controls
     deviceBtn_.getProperties().set("style", "ghost");
@@ -117,6 +116,20 @@ AxeRecallAudioProcessorEditor::AxeRecallAudioProcessorEditor(AxeRecallAudioProce
     tuningCombo_.onChange = [this] { if (!updatingFields_) pushMetadataToProcessor(); };
     addChildComponent(tuningCombo_);
 
+    // Alternate Axe-Fx III Hardware Front-Panel Skin
+    hardwareView_ = std::make_unique<AxeFxHardwareView>(processor_);
+    hardwareView_->onDownload = [this] {
+        pushMetadataToProcessor();
+        processor_.captureFromHardware(true);
+    };
+    hardwareView_->onUpload = [this] { processor_.recallToHardware(); };
+    hardwareView_->onToggleRigDrawer = [this] { setRigDrawerExpanded(!rigDrawerExpanded_); };
+    hardwareView_->onOpenVault = [this] { setActiveTab(true); };
+    hardwareView_->onOpenDeviceMenu = [this] { showHardwareMenu(); };
+    hardwareView_->onOpenOverflowMenu = [this] { showOverflowMenu(); };
+    hardwareView_->onSwitchSkin = [this] { setHardwareSkin(false); };
+    addChildComponent(*hardwareView_);
+
     // Vault View
     vaultView_ = std::make_unique<VaultView>(processor_.getVault());
     vaultView_->onSelectSnapshot = [this](const PresetSnapshot& snap, bool recallLive) {
@@ -133,6 +146,8 @@ AxeRecallAudioProcessorEditor::AxeRecallAudioProcessorEditor(AxeRecallAudioProce
     // Auto-detect DAW project name when editor opens inside a DAW
     processor_.refreshDawContext(false);
 
+    usingAxeFx3Skin_ = (processor_.getVault().getUiSkin() == "axefx3");
+    setSize(900, kCollapsedHeight);
     setActiveTab(false);
     syncUiFromProcessor();
     startTimerHz(20);
@@ -165,20 +180,38 @@ void AxeRecallAudioProcessorEditor::setRigDrawerExpanded(bool expanded) {
     repaint();
 }
 
+void AxeRecallAudioProcessorEditor::setHardwareSkin(bool useAxeFx3Skin) {
+    usingAxeFx3Skin_ = useAxeFx3Skin;
+    processor_.getVault().setUiSkin(useAxeFx3Skin ? "axefx3" : "console");
+    setActiveTab(showingVault_);
+}
+
 void AxeRecallAudioProcessorEditor::setActiveTab(bool showVault) {
     showingVault_ = showVault;
     trackTabBtn_.setToggleState(!showVault, juce::dontSendNotification);
     vaultTabBtn_.setToggleState(showVault, juce::dontSendNotification);
 
-    const bool cVis = !showVault;
-    signalChainStrip_.setVisible(cVis);
-    for (auto& b : sceneButtons_) b.setVisible(cVis);
-    captureBtn_.setVisible(cVis);
-    recallBtn_.setVisible(cVis);
-    detectDawBtn_.setVisible(cVis);
-    drawerToggleBtn_.setVisible(cVis);
+    const bool showConsole = !showVault && !usingAxeFx3Skin_;
+    const bool showHwSkin  = !showVault && usingAxeFx3Skin_;
+    const bool showHeader  = showVault || !usingAxeFx3Skin_;
 
-    const bool fieldsVis = cVis && rigDrawerExpanded_;
+    deviceBtn_.setVisible(showHeader);
+    trackTabBtn_.setVisible(showHeader);
+    vaultTabBtn_.setVisible(showHeader);
+    overflowBtn_.setVisible(showHeader);
+
+    signalChainStrip_.setVisible(showConsole);
+    for (auto& b : sceneButtons_) b.setVisible(showConsole);
+    captureBtn_.setVisible(showConsole);
+    recallBtn_.setVisible(showConsole);
+
+    hardwareView_->setVisible(showHwSkin);
+    if (showHwSkin) hardwareView_->syncFromProcessor();
+
+    detectDawBtn_.setVisible(!showVault);
+    drawerToggleBtn_.setVisible(!showVault);
+
+    const bool fieldsVis = !showVault && rigDrawerExpanded_;
     projectEditor_.setVisible(fieldsVis);
     trackEditor_.setVisible(fieldsVis);
     guitarCombo_.setVisible(fieldsVis);
@@ -253,6 +286,9 @@ void AxeRecallAudioProcessorEditor::syncUiFromProcessor() {
     recallBtn_.setEnabled(hasSnap && !live.isRestoringSyx);
     recallBtn_.setButtonText(live.isRestoringSyx ? "Uploading..." : "Upload");
 
+    if (hardwareView_)
+        hardwareView_->syncFromProcessor();
+
     repaint();
 }
 
@@ -314,6 +350,10 @@ void AxeRecallAudioProcessorEditor::showOverflowMenu() {
     const auto snap = processor_.getTrackSnapshot();
     juce::PopupMenu menu;
 
+    menu.addSectionHeader("INTERFACE SKIN");
+    menu.addItem(10, "Axe-Fx III Hardware Screen", true, usingAxeFx3Skin_);
+    menu.addItem(11, "Studio Console (3D Pedalboard)", true, !usingAxeFx3Skin_);
+    menu.addSeparator();
     menu.addItem(1, "Save Rig Metadata to Vault", snap.hasCapturedPreset());
     menu.addSeparator();
     menu.addItem(2, "Import .syx Preset...");
@@ -326,9 +366,13 @@ void AxeRecallAudioProcessorEditor::showOverflowMenu() {
     menu.addSeparator();
     menu.addItem(7, "About AxeRecall...");
 
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&overflowBtn_),
+    auto* targetComp = (usingAxeFx3Skin_ && !showingVault_) ? static_cast<juce::Component*>(hardwareView_.get())
+                                                            : static_cast<juce::Component*>(&overflowBtn_);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(targetComp),
                        [this](int result) {
-                           if (result == 1) {
+                           if (result == 10) setHardwareSkin(true);
+                           else if (result == 11) setHardwareSkin(false);
+                           else if (result == 1) {
                                pushMetadataToProcessor();
                                processor_.saveCurrentSnapshotToVault();
                            } else if (result == 2) {
@@ -418,6 +462,7 @@ void AxeRecallAudioProcessorEditor::showAboutDialog() {
 void AxeRecallAudioProcessorEditor::showToast(const juce::String& message) {
     toastMessage_ = message;
     toastExpirySec_ = juce::Time::getMillisecondCounterHiRes() * 0.001 + 4.0;
+    if (hardwareView_) hardwareView_->setToastMessage(message);
     repaint();
 }
 
@@ -429,6 +474,7 @@ void AxeRecallAudioProcessorEditor::timerCallback() {
     }
     if (toastMessage_.isNotEmpty() && (juce::Time::getMillisecondCounterHiRes() * 0.001) > toastExpirySec_) {
         toastMessage_.clear();
+        if (hardwareView_) hardwareView_->setToastMessage({});
         repaint();
     }
 }
@@ -480,6 +526,47 @@ void AxeRecallAudioProcessorEditor::paint(juce::Graphics& g) {
 
     const auto snap = processor_.getTrackSnapshot();
     const auto live = processor_.getMidiEngine().getLiveState();
+
+    // When using Axe-Fx III Hardware Skin (not Vault), paint only the collapsible drawer below hardwareView_
+    if (usingAxeFx3Skin_ && !showingVault_) {
+        auto drawerFull = rigDrawerExpanded_ ? drawerHeaderBounds_.getUnion(drawerBodyBounds_) : drawerHeaderBounds_;
+        g.setColour(juce::Colour(0xFF14161A));
+        g.fillRect(drawerFull);
+        g.setColour(juce::Colour(0x22FFFFFF));
+        g.fillRect(0, drawerHeaderBounds_.getY(), getWidth(), 1);
+
+        auto dh = drawerHeaderBounds_.reduced(24, 0);
+        ConsoleLookAndFeel::drawGuitarIcon(g, { static_cast<float>(dh.getX()), static_cast<float>(dh.getCentreY() - 9), 18.0f, 18.0f },
+                                           juce::Colour(StudioPalette::accent));
+        dh.removeFromLeft(26);
+        dh.removeFromRight(202);
+
+        juce::String rigSummary = snap.projectName + "   /   " + snap.trackName
+                                + "   /   " + snap.guitarName
+                                + " (" + snap.pickupPosition + ", " + snap.tuning + ")";
+        g.setFont(ConsoleLookAndFeel::uiMediumFont(13.0f));
+        g.setColour(juce::Colour(StudioPalette::textSecondary));
+        g.drawFittedText(rigSummary, dh, juce::Justification::centredLeft, 1);
+
+        if (rigDrawerExpanded_) {
+            g.setColour(juce::Colour(0x14FFFFFF));
+            g.fillRect(24, drawerBodyBounds_.getY(), getWidth() - 48, 1);
+
+            auto drawLabel = [&](const juce::Component& c, const juce::String& text) {
+                auto lb = c.getBounds().translated(0, -18).withHeight(16);
+                g.setFont(ConsoleLookAndFeel::uiFont(11.0f, true));
+                g.setColour(juce::Colour(StudioPalette::textMuted));
+                g.drawText(text, lb, juce::Justification::centredLeft);
+            };
+            drawLabel(projectEditor_, "PROJECT");
+            drawLabel(trackEditor_, "DAW TRACK");
+            drawLabel(guitarCombo_, "GUITAR");
+            drawLabel(pickupCombo_, "PICKUP");
+            drawLabel(tuningCombo_, "TUNING");
+            drawLabel(notesEditor_, "SESSION NOTES");
+        }
+        return;
+    }
 
     // 2. Top Fractal Rack Bar
     g.setColour(juce::Colour(0xFF1B202A));
@@ -680,17 +767,19 @@ void AxeRecallAudioProcessorEditor::paint(juce::Graphics& g) {
 }
 
 void AxeRecallAudioProcessorEditor::paintOverChildren(juce::Graphics& g) {
-    // Glowing live LED on Device Selector button
-    const auto live = processor_.getMidiEngine().getLiveState();
-    auto db = deviceBtn_.getBounds().toFloat();
-    ConsoleLookAndFeel::drawGlowingLED(g, db.getX() + 10.0f, db.getCentreY(), 3.6f,
-                                       live.isConnected ? juce::Colour(StudioPalette::teal)
-                                                        : juce::Colour(StudioPalette::accent),
-                                       true);
+    if (showingVault_ || !usingAxeFx3Skin_) {
+        // Glowing live LED on Device Selector button
+        const auto live = processor_.getMidiEngine().getLiveState();
+        auto db = deviceBtn_.getBounds().toFloat();
+        ConsoleLookAndFeel::drawGlowingLED(g, db.getX() + 10.0f, db.getCentreY(), 3.6f,
+                                           live.isConnected ? juce::Colour(StudioPalette::teal)
+                                                            : juce::Colour(StudioPalette::accent),
+                                           true);
 
-    // Crisp Sliders icon inside Overflow menu button
-    ConsoleLookAndFeel::drawSlidersIcon(g, overflowBtn_.getBounds().toFloat().reduced(6.0f),
-                                        juce::Colour(StudioPalette::textSecondary));
+        // Crisp Sliders icon inside Overflow menu button
+        ConsoleLookAndFeel::drawSlidersIcon(g, overflowBtn_.getBounds().toFloat().reduced(6.0f),
+                                            juce::Colour(StudioPalette::textSecondary));
+    }
 
     // Refresh icon inside Detect button + Animated Chevron inside Drawer Toggle button
     if (!showingVault_) {
@@ -734,7 +823,8 @@ void AxeRecallAudioProcessorEditor::resized() {
     vaultTabBtn_.setBounds(navInner);
 
     if (showingVault_) {
-        vaultView_->setBounds(area.reduced(24, 16));
+        if (vaultView_)
+            vaultView_->setBounds(area.reduced(24, 16));
         return;
     }
 
@@ -769,6 +859,16 @@ void AxeRecallAudioProcessorEditor::resized() {
         tuningCombo_.setBounds(r2.removeFromLeft(128));
         r2.removeFromLeft(gapX);
         notesEditor_.setBounds(r2);
+    }
+
+    if (usingAxeFx3Skin_) {
+        // Hardware view fills the entire area above the collapsible drawer (no separate Studio top bar!)
+        if (hardwareView_) {
+            auto hwArea = getLocalBounds();
+            hwArea.removeFromBottom(46 + (rigDrawerExpanded_ ? kDrawerBodyH : 0));
+            hardwareView_->setBounds(hwArea);
+        }
+        return;
     }
 
     // Main Rig Body

@@ -173,4 +173,22 @@ void VaultStore::addCustomGuitar(const juce::String& guitarName) {
     }
 }
 
+juce::String VaultStore::getUiSkin() const {
+    auto v = loadSettings();
+    if (auto* obj = v.getDynamicObject()) {
+        auto s = obj->getProperty("uiSkin").toString().trim();
+        if (s == "console" || s == "axefx3")
+            return s;
+    }
+    return "axefx3";
+}
+
+void VaultStore::setUiSkin(const juce::String& skin) {
+    auto v = loadSettings();
+    if (auto* obj = v.getDynamicObject()) {
+        obj->setProperty("uiSkin", skin);
+        saveSettings(v);
+    }
+}
+
 } // namespace axerecall

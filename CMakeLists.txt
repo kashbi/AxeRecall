@@ -47,6 +47,8 @@ target_sources(AxeRecall
         Source/UI/ConsoleLookAndFeel.cpp
         Source/UI/SignalChainStrip.h
         Source/UI/SignalChainStrip.cpp
+        Source/UI/AxeFxHardwareView.h
+        Source/UI/AxeFxHardwareView.cpp
         Source/UI/VaultView.h
         Source/UI/VaultView.cpp
         Source/PluginProcessor.h

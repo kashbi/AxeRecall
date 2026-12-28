@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "UI/AxeFxHardwareView.h"
 #include "UI/ConsoleLookAndFeel.h"
 #include "UI/SignalChainStrip.h"
 #include "UI/VaultView.h"
@@ -33,6 +34,7 @@ private:
     void showStoreToSlotDialog();
     void showAboutDialog();
     void setActiveTab(bool showVault);
+    void setHardwareSkin(bool useAxeFx3Skin);
     void setRigDrawerExpanded(bool expanded);
     void showToast(const juce::String& message);
 
@@ -40,6 +42,7 @@ private:
     axerecall::ConsoleLookAndFeel lnf_;
 
     bool showingVault_ = false;
+    bool usingAxeFx3Skin_ = true;
     bool rigDrawerExpanded_ = false; // Collapsible metadata drawer (collapsed by default!)
     bool isDraggingSyx_ = false;
     bool updatingFields_ = false;
@@ -69,6 +72,9 @@ private:
     juce::ComboBox pickupCombo_;
     juce::ComboBox tuningCombo_;
     juce::TextEditor notesEditor_;
+
+    // Alternate Axe-Fx III Hardware Front-Panel Skin
+    std::unique_ptr<axerecall::AxeFxHardwareView> hardwareView_;
 
     // Vault View
     std::unique_ptr<axerecall::VaultView> vaultView_;
