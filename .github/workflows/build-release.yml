@@ -17,7 +17,7 @@ permissions:
 jobs:
   build-macos:
     name: macOS Universal (.pkg)
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - name: Checkout AxeRecall
         uses: actions/checkout@v4
