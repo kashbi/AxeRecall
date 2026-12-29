@@ -18,17 +18,10 @@ Built on the **AxeControl** Fractal SysEx foundation, **AxeRecall** is a zero-la
 
 <img width="896" height="475" alt="image" src="https://github.com/user-attachments/assets/4f84db68-9f25-488b-af91-c4b6f75a0725" />
 
-## Installing on macOS (Unsigned Release)
+## Installing
 
-Because the pre-built macOS `.pkg` is currently unsigned (no paid Apple Developer ID yet), macOS Gatekeeper may block it on first open:
-
-1. **Open the `.pkg` installer**: **Control-click (Right-click)** `AxeRecall-x.x.x-macOS-Universal.pkg` → choose **Open** → click **Open** in the dialog. *(On macOS Sequoia 15+, if macOS still blocks it, go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.)*
-2. **If your DAW skips or quarantines the plugin**, clear the macOS quarantine flag in Terminal and restart your DAW:
-   ```bash
-   sudo xattr -cr /Library/Audio/Plug-Ins/Components/AxeRecall.component \
-                  /Library/Audio/Plug-Ins/VST3/AxeRecall.vst3 \
-                  /Applications/AxeRecall.app
-   ```
+- **macOS (Apple Silicon & Intel Universal)**: Download `AxeRecall-x.x.x-macOS-Universal.pkg` from [Releases](https://github.com/kashbi/AxeRecall/releases) and double-click to install. **Signed and notarized with Apple Developer ID** — installs AU, VST3, and Standalone with no Gatekeeper warnings.
+- **Windows (x64)**: Download and unzip `AxeRecall-x.x.x-Windows-x64.zip`, copy `AxeRecall.vst3` into `C:\Program Files\Common Files\VST3\`, and restart your DAW. *(The Windows Standalone `.exe` is currently unsigned; click **More info → Run anyway** if SmartScreen prompts on first launch.)*
 
 ## Build & Install (macOS)
 
@@ -52,6 +45,6 @@ Questions or feedback: [kashbi@gmail.com](mailto:kashbi@gmail.com)
 
 - **Non-Affiliation & Trademarks**: **AxeRecall** is an independent third-party project and is **not affiliated with, endorsed by, sponsored by, or officially supported by Fractal Audio Systems**. *Fractal Audio*, *Axe-Fx III*, *FM9*, *FM3*, *Axe-Edit*, and *Fractal-Bot* are trademarks of Fractal Audio Systems. *VST* and *VST3* are trademarks of Steinberg Media Technologies GmbH. *Audio Units (AU)*, *macOS*, and *Logic Pro* are trademarks of Apple Inc. All other DAW, software, and instrument names belong to their respective owners.
 - **Hardware Safety & Backups**: This software communicates with hardware over MIDI SysEx and is provided **"as is"**, without warranty of any kind. Always keep a full backup of your Fractal device using **Fractal-Bot** before using third-party SysEx tools—especially before using *Store Edit Buffer to Hardware Slot*. To avoid MIDI SysEx collisions, avoid running *Axe-Edit / FM9-Edit / FM3-Edit* simultaneously while transferring presets.
-- **Unsigned Releases**: Pre-built macOS `.pkg` and Windows `.zip` binaries are currently unsigned. On first install or launch, macOS Gatekeeper or Windows SmartScreen may display an "unverified developer" notice.
+- **Code Signing**: macOS `.pkg` releases are signed and notarized with Apple Developer ID. Pre-built Windows binaries are currently unsigned, so Windows SmartScreen may display an "unverified developer" notice on first launch.
 - **Third-Party Frameworks**: Built with the [JUCE](https://juce.com) framework; redistribution of source or binaries is subject to JUCE's licensing terms (AGPLv3 / GPLv3 unless licensed commercially).
 
